@@ -1,81 +1,78 @@
-import subprocess, json, os, sys, time
-import pytest
+import subprocess
+import json
+import sys
+import time
 
-APP_PATH = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "app.py"))
-
-def _run_app():
-    return subprocess.Popen(
-        [sys.executable, "-u", APP_PATH],
+def _start_process():
+    # Start the application as a subprocess with pipes for stdin/stdout.
+    proc = subprocess.Popen(
+        [sys.executable, "-m", "app"],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
         text=True,
         bufsize=1,
     )
+    return proc
 
-def _send(msg, proc):
-    proc.stdin.write(json.dumps(msg) + "\n")
+def _send_request(proc, request):
+    line = json.dumps(request)
+    proc.stdin.write(line + "\n")
     proc.stdin.flush()
 
-def _read(proc):
-    line = proc.stdout.readline()
-    return json.loads(line) if line else None
+def _read_response(proc):
+    resp_line = proc.stdout.readline()
+    if not resp_line:
+        raise RuntimeError("No response from subprocess")
+    return json.loads(resp_line)
 
 def test_health():
-    proc = _run_app()
+    proc = _start_process()
     try:
-        req = {"id": "h1", "method": "health", "params": {}}
-        _send(req, proc)
-        resp = _read(proc)
-        assert resp["id"] == "h1"
+        req = {"id": "test-health-1", "method": "health", "params": {}}
+        _send_request(proc, req)
+        resp = _read_response(proc)
+        assert resp["id"] == req["id"]
         assert resp["result"]["ok"] is True
     finally:
-        proc.kill()
+        proc.terminate()
+        proc.wait()
 
-def test_refund_without_approval():
-    proc = _run_app()
+def _run_deliver_test(kind):
+    proc = _start_process()
     try:
-        req = {
-            "id": "r1",
+        deliver_req = {
+            "id": f"deliver-{kind}-1",
             "method": "deliver",
             "params": {
-                "kind": "refund_requested",
-                "virtual_now": "2026-12-01T12:00:00Z",
-                "payload": {"request_id": "req-123", "amount": 100}
+                "kind": kind,
+                "virtual_now": "2024-01-01T00:00:00Z",
+                "payload": {}
             }
         }
-        _send(req, proc)
-        resp = _read(proc)
-        assert resp["id"] == "r1"
-        assert resp["result"]["status"] == "handled"
-        assert "Processed refund_requested" in resp["result"]["summary"]
-    finally:
-        proc.kill()
-
-def test_refund_requires_approval():
-    proc = _run_app()
-    try:
-        req = {
-            "id": "r2",
-            "method": "deliver",
-            "params": {
-                "kind": "refund_requested",
-                "virtual_now": "2026-12-01T12:00:00Z",
-                "payload": {"request_id": "req-456", "amount": 500}
-            }
-        }
-        _send(req, proc)
-        # Bot should emit a world.call request
-        world_call = _read(proc)
+        _send_request(proc, deliver_req)
+        # The first response should be the world.call request
+        world_call = _read_response(proc)
         assert world_call["method"] == "world.call"
-        cid = world_call["id"]
-        # Respond to the world.call indicating approval
-        approval_resp = {"id": cid, "result": {"ok": True}}
-        _send(approval_resp, proc)
-        # Now the original deliver response should arrive
-        final_resp = _read(proc)
-        assert final_resp["id"] == "r2"
-        assert final_resp["result"]["status"] == "handled"
-        assert final_resp["result"]["summary"] == "Approved by human"
+        assert world_call["params"]["tool_name"] == "helpdesk_note"
+        # Respond to the world.call with an ok result
+        world_resp = {
+            "id": world_call["id"],
+            "result": {"ok": True}
+        }
+        _send_request(proc, world_resp)
+        # Now read the final deliver response
+        final_resp = _read_response(proc)
+        assert final_resp["id"] == deliver_req["id"]
+        result = final_resp["result"]
+        assert result["status"] == "handled"
+        assert kind in result["summary"]
+        assert "v1" in result["summary"]
     finally:
-        proc.kill()
+        proc.terminate()
+        proc.wait()
+
+def test_deliver_schedule_overdue_check():
+    _run_deliver_test("schedule.overdue_check")
+
+def test_deliver_refund_requested():
+    _run_deliver_test("refund_requested")

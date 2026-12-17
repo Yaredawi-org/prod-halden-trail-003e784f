@@ -6,8 +6,8 @@
   "build_command": null,
   "run_command": [
     "/usr/bin/python3",
-    "-u",
-    "app.py"
+    "-m",
+    "app"
   ],
   "test_language": "pytest",
   "test_command": [
