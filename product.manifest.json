@@ -2,16 +2,13 @@
   "product_id": "prod-halden-trail-003e784f",
   "version": "v1",
   "language": "python",
-  "rationale": "Python is the de\u2011facto language for rapid automation bots, has first\u2011class SDKs for Slack/team\u2011chat, help\u2011desk APIs and asset\u2011management services, and its async ecosystem makes it easy to run daily scheduled checks (e.g., overdue loans) while remaining highly readable for non\u2011technical ops teams.",
-  "build_command": [
-    "/usr/bin/python3",
-    "-m",
-    "py_compile",
-    "src/app.py"
-  ],
+  "rationale": "A lightweight stdio JSON\u2011RPC bot that evaluates refund, hardware and loan policies, calls the declared world tools, and can hot\u2011swap policy definitions without redeployment.",
+  "build_command": null,
   "run_command": [
     "/usr/bin/python3",
-    "src/app.py"
+    "-u",
+    "main.py"
   ],
-  "protocol": "stdio_jsonrpc_v1"
+  "protocol": "stdio_jsonrpc_v1",
+  "test_language": "pytest (python)"
 }
