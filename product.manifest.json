@@ -2,12 +2,16 @@
   "product_id": "prod-halden-trail-003e784f",
   "version": "v1",
   "language": "python",
-  "rationale": "Automates refund, loan, and hardware approval workflows while respecting policy updates and idempotency, using a simple stdio JSON\u2011RPC interface for easy integration with external services.",
-  "build_command": null,
+  "rationale": "Python is the de\u2011facto language for rapid automation bots, has first\u2011class SDKs for Slack/team\u2011chat, help\u2011desk APIs and asset\u2011management services, and its async ecosystem makes it easy to run daily scheduled checks (e.g., overdue loans) while remaining highly readable for non\u2011technical ops teams.",
+  "build_command": [
+    "/usr/bin/python3",
+    "-m",
+    "py_compile",
+    "src/app.py"
+  ],
   "run_command": [
     "/usr/bin/python3",
-    "main.py"
+    "src/app.py"
   ],
-  "protocol": "stdio_jsonrpc_v1",
-  "test_language": "pytest (python)"
+  "protocol": "stdio_jsonrpc_v1"
 }
