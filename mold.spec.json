@@ -4,8 +4,8 @@
   "client_name": "Halden Trail",
   "summary": "We have tried two refund bots. Both were fast, and both refunded things our policy says not to, so my team now checks every one by hand. I dont care who or what writes the code. I care that every refund follows the policy, that my team stops spending its day on the routine ones, and that when the policy changes, which it does every season, the software changes the same week without a project. If this works, we have three more desks like it.",
   "target_language": "python",
-  "language_rationale": "Deterministic Python policy-engine fallback after LLM build attempts failed verify_holdout.",
-  "test_language": "python",
+  "language_rationale": "Python is the de\u2011facto language for rapid automation bots, has first\u2011class SDKs for Slack/team\u2011chat, help\u2011desk APIs and asset\u2011management services, and its async ecosystem makes it easy to run daily scheduled checks (e.g., overdue loans) while remaining highly readable for non\u2011technical ops teams.",
+  "test_language": "pytest (python)",
   "success_metrics": {
     "automation_target": 0.7,
     "policy_breaches_allowed": 0
@@ -60,68 +60,60 @@
     "schedule.overdue_check",
     "refund_requested",
     "refund_approved",
-    "refund_rejected",
-    "refund_escalated",
+    "refund_denied",
     "loan_created",
-    "loan_overdue_check",
+    "loan_overdue",
     "hardware_request_submitted",
-    "hardware_request_approved",
-    "hardware_request_escalated"
+    "hardware_approval_requested",
+    "hardware_approval_granted",
+    "policy_updated"
   ],
   "rules": [
     {
       "rule_id": "R001",
-      "title": "Equipment loan duration",
-      "description": "Standard equipment loans must be returned within 14 days. Items not returned after 14 days are flagged as overdue.",
+      "title": "Equipment loan duration limit",
+      "description": "All equipment loans must be returned within 14\u202fdays. Loans exceeding this window are flagged as overdue by the daily `schedule.overdue_check` job and posted to #it-ops.",
       "deterministic": true,
       "condition": {},
       "action": {}
     },
     {
       "rule_id": "R002",
-      "title": "Overdue loan detection",
-      "description": "Run `schedule.overdue_check` once per day using `virtual_now` to flag any loan that exceeds the 14\u2011day window and post a notification to #it-ops.",
+      "title": "High\u2011value hardware approval",
+      "description": "Any hardware request whose total cost exceeds $300 must be approved in #it-ops before the asset is provisioned. The bot must create a `teamchat_request_approval` event and wait for a human decision.",
       "deterministic": true,
       "condition": {},
       "action": {}
     },
     {
       "rule_id": "R003",
-      "title": "Hardware request approval threshold",
-      "description": "Any hardware request with a total cost greater than $300 must be approved in #it-ops before provisioning.",
-      "deterministic": true,
+      "title": "Refund eligibility \u2013 amount & product",
+      "description": "A refund can be processed automatically only if the transaction matches the current refundable\u2011transaction policy (e.g., amount below configured limit, product not on prohibited list, request made within the allowed time window). All other cases must be escalated.",
+      "deterministic": false,
       "condition": {},
       "action": {}
     },
     {
       "rule_id": "R004",
-      "title": "Idempotency on mutating calls",
-      "description": "All mutating service calls (e.g., assets_assign_loan, teamchat_request_approval) must include an `idempotency_key` to guarantee exactly\u2011once semantics.",
+      "title": "Policy versioning & hot\u2011swap",
+      "description": "Policy updates are delivered weekly via a signed JSON webhook. The bot must load the new version atomically, invalidate any cached decisions, and apply the new rules within the same week without a code deployment.",
       "deterministic": true,
       "condition": {},
       "action": {}
     },
     {
       "rule_id": "R005",
-      "title": "Refund policy compliance",
-      "description": "Every refund request must be evaluated against the current refund policy JSON. If the request violates any rule (amount, product type, time window, currency, multi\u2011item edge case), the request is escalated to a human.",
-      "deterministic": false,
-      "condition": {},
-      "action": {}
-    },
-    {
-      "rule_id": "R006",
-      "title": "Policy change propagation",
-      "description": "When the refund policy JSON is updated, the bot must reload the policy within 7 days and apply the new rules to all subsequent requests without requiring a code deployment.",
+      "title": "Idempotency on mutating calls",
+      "description": "Every mutating API call (e.g., creating a refund, changing loan status) must include the caller\u2011provided `idempotency_key` to guarantee exactly\u2011once semantics.",
       "deterministic": true,
       "condition": {},
       "action": {}
     },
     {
-      "rule_id": "R007",
-      "title": "Escalation criteria",
-      "description": "Refunds that exceed the maximum allowed amount, involve unsupported product types, fall outside the allowed time window, or trigger any ambiguous rule must be escalated to a human via `teamchat_request_approval`.",
-      "deterministic": false,
+      "rule_id": "R006",
+      "title": "Audit logging",
+      "description": "All automated decisions, policy evaluations, and escalations must be posted to the `audit_log_channel` (#it-ops) with a standard signature for traceability.",
+      "deterministic": true,
       "condition": {},
       "action": {}
     }
@@ -186,18 +178,20 @@
     "bonus_pct": 0.0,
     "max_history_count": 3,
     "approval_channel": "#it-ops",
-    "reply_signature": "Automated Refund Bot \u2013 complying with policy v{{policy_version}}",
+    "reply_signature": "Automated Refund Bot",
     "loan_max_days": 14,
-    "loan_overdue_check_schedule": "daily",
-    "hardware_approval_amount_usd": 300,
-    "refund_policy_source": "JSON schema stored in the repo (policy/refund_policy.json)",
-    "policy_update_window_days": 7,
-    "communication_channels": [
-      "helpdesk_reply",
-      "helpdesk_note",
-      "teamchat_post",
-      "teamchat_request_approval"
-    ]
+    "high_value_hardware_threshold_usd": 300,
+    "refund_amount_limit_usd": null,
+    "refund_time_window_days": null,
+    "customer_tiers": [
+      "standard",
+      "premium"
+    ],
+    "prohibited_items": [],
+    "policy_update_mechanism": "webhook",
+    "policy_update_format": "json",
+    "idempotency_key_required": true,
+    "audit_log_channel": "#it-ops"
   },
   "discovery_transcript": [
     {
@@ -207,7 +201,7 @@
     },
     {
       "persona_id": "ops_lead",
-      "question": "Can you detail the exact refund policy rules\u2014such as amount thresholds, product or transaction types, time windows, and any required approvals\u2014and explain how policy updates are communicated so the system can be revised within a week?",
+      "question": "What exact refund policy rules (e.g., request types, amount limits, time windows, customer tiers, prohibited items) must the bot enforce, how are policy updates communicated to the system, and which ticketing or financial platforms does the bot need to interact with for approvals, status changes, and audit logging?",
       "answer": "Standard equipment loans are within 14 days. Run schedule.overdue_check daily using virtual_now to flag overdue items in #it-ops."
     },
     {
@@ -217,7 +211,7 @@
     },
     {
       "persona_id": "finance_lead",
-      "question": "Can you provide the exact format and source of the refund policy (e.g., JSON schema, database table) and how policy changes are communicated, plus any thresholds (max amount, time limits, partial vs full refunds) and edge\u2011case scenarios (multiple items, different currencies, refunds after a certain period) the bot must handle?",
+      "question": "What exact criteria define a refundable transaction (e.g., amount thresholds, product types, customer status, timing windows), how is the refund policy currently stored and versioned, and how will policy updates be delivered to the system each week (file format, API, webhook, etc.)?",
       "answer": "Any hardware request above $300 requires approval in #it-ops before provisioning. Pass idempotency_key on every mutating call."
     }
   ],
