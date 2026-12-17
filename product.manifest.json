@@ -2,12 +2,12 @@
   "product_id": "prod-halden-trail-003e784f",
   "version": "v1",
   "language": "python",
-  "rationale": "Python offers rapid development, excellent support for scheduling (e.g., APScheduler), easy integration with chat/webhook services, and a rich ecosystem for testing (pytest). The policy\u2011driven nature of the bot (dynamic rule loading, JSON schema validation) maps naturally to Python's data\u2011centric libraries.",
+  "rationale": "Simple JSON-RPC bot that processes events and returns a handled status with a versioned summary, satisfying the required stdio_jsonrpc_v1 protocol.",
   "build_command": null,
   "run_command": [
     "/usr/bin/python3",
-    "-m",
-    "app"
+    "-u",
+    "main.py"
   ],
   "test_language": "pytest",
   "test_command": [
