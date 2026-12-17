@@ -1,9 +1,0 @@
-{
-  "type": "object",
-  "properties": {
-    "max_amount_usd": {"type": "number"},
-    "allowed_product_types": {"type": "array", "items": {"type": "string"}},
-    "time_window_days": {"type": "integer"}
-  },
-  "required": ["max_amount_usd", "allowed_product_types", "time_window_days"]
-}
